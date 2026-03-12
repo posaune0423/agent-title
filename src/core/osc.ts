@@ -128,6 +128,50 @@ function resolveParentTTY(): string | null {
   }
 }
 
+function readAncestorProcess(pid: number): { command: string; ppid: number } | null {
+  try {
+    const result = spawnSync("ps", ["-p", String(pid), "-o", "ppid=,command="], {
+      encoding: "utf-8",
+      timeout: 2000,
+    });
+    const output = (result.stdout ?? "").trim();
+    if (!output) return null;
+
+    const match = output.match(/^(\d+)\s+(.*)$/);
+    if (!match) return null;
+
+    return {
+      ppid: Number.parseInt(match[1]!, 10),
+      command: match[2]!,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function isInteractiveCodexCommand(command: string): boolean {
+  return /(^|[\/\s])codex(\s|$)/.test(command) && !command.includes("app-server");
+}
+
+export function hasCodexTerminalAncestor(): boolean {
+  const maxDepth = 2;
+
+  let pid = process.ppid;
+  for (let i = 0; i < maxDepth; i++) {
+    if (!pid || pid <= 1) return false;
+
+    const info = readAncestorProcess(pid);
+    if (!info) return false;
+    if (isInteractiveCodexCommand(info.command)) {
+      return true;
+    }
+
+    pid = info.ppid;
+  }
+
+  return false;
+}
+
 /** Write raw bytes to a path, returning success. */
 function writeTo(path: string, data: string): boolean {
   try {

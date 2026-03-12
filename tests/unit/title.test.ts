@@ -131,4 +131,11 @@ describe("generateTitle", () => {
     );
     expect(title).toBe("Claude: fix bug in prod");
   });
+
+  test("keeps the Codex new thread placeholder untruncated", () => {
+    const title = generateTitle(
+      makeSession({ source: "codex", titleHint: "new thread" }),
+    );
+    expect(title).toBe("Codex: new thread");
+  });
 });

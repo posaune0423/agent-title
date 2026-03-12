@@ -67,6 +67,9 @@ export function generateTitle(
     session.titleHint ??
     session.sessionId;
   const sanitized = sanitize(body);
+  if (session.source === "codex" && sanitized === "new thread") {
+    return prefix + sanitized;
+  }
   const maxBody = Math.max(config.maxLength - prefix.length, 1);
   return prefix + truncate(sanitized, maxBody);
 }

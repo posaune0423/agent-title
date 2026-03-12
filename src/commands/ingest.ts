@@ -41,7 +41,7 @@ import type { AgentSource } from "../core/types.ts";
 import { VALID_SOURCES } from "../core/types.ts";
 import { loadState, saveState } from "../core/store.ts";
 import { normalizeAndMerge } from "../core/normalize.ts";
-import { writeTitle, writeTitleDeferred } from "../core/osc.ts";
+import { hasCodexTerminalAncestor, writeTitle, writeTitleDeferred } from "../core/osc.ts";
 import { parsePayload } from "../adapters/index.ts";
 import { resolveCodexFromRollout } from "../core/codex-artifacts.ts";
 
@@ -157,6 +157,19 @@ export async function runIngest(argv: string[]): Promise<void> {
   if (args.source !== "cursor" && isCursorHookPayload(rawPayload)) {
     if (process.env["AGENT_TITLE_DEBUG"]) {
       console.error(`[agent-title] skipping: Cursor payload with --source ${args.source}`);
+    }
+    return;
+  }
+
+  // Cursor can still fire its own prompt hook inside a terminal whose active
+  // command is interactive Codex. In that case, let Codex own the tab title.
+  if (
+    args.source === "cursor" &&
+    process.env["AGENT_TITLE_DISABLE_CODEX_ANCESTOR_GUARD"] !== "1" &&
+    hasCodexTerminalAncestor()
+  ) {
+    if (process.env["AGENT_TITLE_DEBUG"]) {
+      console.error("[agent-title] skipping cursor title update inside Codex terminal");
     }
     return;
   }

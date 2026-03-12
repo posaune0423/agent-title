@@ -1,6 +1,6 @@
 import { test, expect, describe, beforeEach, afterEach } from "bun:test";
 import { join } from "node:path";
-import { mkdtemp, rm, mkdir } from "node:fs/promises";
+import { chmod, mkdtemp, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 
 const CLI_PATH = join(import.meta.dir, "../../src/cli.ts");
@@ -13,6 +13,31 @@ function spawnCli(args: string[], opts: { env?: Record<string, string | undefine
       ...process.env,
       // Clear Cursor context vars by default so non-Cursor tests aren't
       // skipped when the test suite itself runs inside Cursor Agent.
+      CURSOR_AGENT: undefined,
+      CURSOR_TRACE_ID: undefined,
+      ...opts.env,
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+}
+
+async function spawnCliViaFakeCodex(
+  tempDir: string,
+  args: string[],
+  opts: { env?: Record<string, string | undefined>; cwd?: string } = {},
+) {
+  const fakeCodexPath = join(tempDir, "codex");
+  await Bun.write(
+    fakeCodexPath,
+    `#!/bin/sh\nbun run "${CLI_PATH}" "$@"\n`,
+  );
+  await chmod(fakeCodexPath, 0o755);
+
+  return Bun.spawn([fakeCodexPath, ...args], {
+    cwd: opts.cwd ?? PROJECT_ROOT,
+    env: {
+      ...process.env,
       CURSOR_AGENT: undefined,
       CURSOR_TRACE_ID: undefined,
       ...opts.env,
@@ -246,7 +271,7 @@ describe("ingest → state update", () => {
     const session = state.sessions["codex:codex-start-2"];
     expect(session).toBeDefined();
     expect(session.firstUserText).toBeUndefined();
-    expect(session.title).toBe("Codex: new thre…");
+    expect(session.title).toBe("Codex: new thread");
   });
 
   test("Codex notify payload passed as a positional JSON argument -> ingest -> title generated", async () => {
@@ -362,7 +387,13 @@ describe("ingest → state update", () => {
 
     const proc = spawnCli(
       ["ingest", "--source", "cursor", "--payload", payload],
-      { env: { HOME: tempDir, CURSOR_AGENT: "1" } },
+      {
+        env: {
+          HOME: tempDir,
+          CURSOR_AGENT: "1",
+          AGENT_TITLE_DISABLE_CODEX_ANCESTOR_GUARD: "1",
+        },
+      },
     );
     await proc.exited;
 
@@ -371,6 +402,33 @@ describe("ingest → state update", () => {
     const session = state.sessions["cursor:cursor-ok-1"];
     expect(session).toBeDefined();
     expect(session.title).toContain("Cursor:");
+  });
+
+  test("cursor ingest skips when the terminal ancestor is Codex", async () => {
+    const payload = JSON.stringify({
+      conversation_id: "cursor-should-skip-1",
+      prompt: "should not overwrite codex terminal titles",
+      workspace_roots: ["/project"],
+      hook_event_name: "beforeSubmitPrompt",
+    });
+    const ttyCapturePath = join(tempDir, "cursor-codex-tty.txt");
+
+    const proc = await spawnCliViaFakeCodex(
+      tempDir,
+      ["ingest", "--source", "cursor", "--payload", payload],
+      {
+        env: {
+          HOME: tempDir,
+          CURSOR_AGENT: "1",
+          AGENT_TITLE_TTY: ttyCapturePath,
+        },
+      },
+    );
+    await proc.exited;
+
+    const state = await readState();
+    expect(state).toBeNull();
+    expect(await Bun.file(ttyCapturePath).exists()).toBe(false);
   });
 
   test("ingest succeeds when stdout is piped (hook context)", async () => {

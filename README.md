@@ -89,7 +89,7 @@ agent-title ingest --source cursor --payload '{"session_id":"c1","prompt":"ui po
 
 Codex では project-local の `SessionStart` hook で `agent-title` を呼び、`agent-title` 側で `~/.codex/history.jsonl` と `~/.codex/sessions/**/*.jsonl` を読んで title に必要な情報を補完する。
 
-`SessionStart` 直後は prompt が payload に無いことがあるため、`agent-title ingest --source codex` は `session_id` / `cwd` / `transcript_path` を手掛かりに rollout JSONL を解決して title を作る。まだ user message が見つからない間は `Codex: new thre…` を出し、turn 完了後の更新は `notify` でも同じ `ingest` 経路を使える。
+`SessionStart` 直後は prompt が payload に無いことがあるため、`agent-title ingest --source codex` は `session_id` / `cwd` / `transcript_path` を手掛かりに rollout JSONL を解決して title を作る。まだ user message が見つからない間は `Codex: new thread` を出し、turn 完了後の更新は `notify` でも同じ `ingest` 経路を使える。
 
 project-local `.codex/config.toml`
 ```toml
