@@ -11,7 +11,7 @@
  *   3. Load persisted state from ~/.cache/agent-title/state.json
  *   4. Merge into session state (preserving firstUserText)
  *   5. Generate title string
- *   6. Write OSC escape sequence to terminal (via /dev/tty if needed)
+ *   6. Write OSC escape sequence to the resolved terminal TTY
  *   7. Save updated state
  *
  * How it handles resume / thread switching:
@@ -24,6 +24,10 @@
  * Usage from Claude Code hook:
  *   # The hook pipes JSON to stdin automatically
  *   agent-title ingest --source claude
+ *
+ * Usage from Codex SessionStart hook:
+ *   # Codex pipes the SessionStart JSON payload to stdin
+ *   agent-title ingest --source codex
  *
  * Usage from Codex notify:
  *   # Codex appends the JSON payload as a positional argument
@@ -39,10 +43,50 @@ import { loadState, saveState } from "../core/store.ts";
 import { normalizeAndMerge } from "../core/normalize.ts";
 import { writeTitle, writeTitleDeferred } from "../core/osc.ts";
 import { parsePayload } from "../adapters/index.ts";
+import { resolveCodexFromRollout } from "../core/codex-artifacts.ts";
 
 interface IngestArgs {
   source: string;
   payload?: string;
+}
+
+function isCursorHookPayload(rawPayload: unknown): boolean {
+  if (!rawPayload || typeof rawPayload !== "object") {
+    return false;
+  }
+
+  const payload = rawPayload as Record<string, unknown>;
+  return (
+    payload["hook_event_name"] === "beforeSubmitPrompt" ||
+    "conversation_id" in payload ||
+    "workspace_roots" in payload
+  );
+}
+
+function isCodexSessionStartPayload(rawPayload: unknown): rawPayload is Record<string, unknown> {
+  if (!rawPayload || typeof rawPayload !== "object") {
+    return false;
+  }
+
+  return (rawPayload as Record<string, unknown>)["hook_event_name"] === "SessionStart";
+}
+
+function applyCodexSessionStartFallbackTitle(
+  result: ReturnType<typeof parsePayload>,
+  isSessionStart: boolean,
+): ReturnType<typeof parsePayload> {
+  if (!isSessionStart) {
+    return result;
+  }
+
+  if (result.firstUserText || result.latestUserText) {
+    return result;
+  }
+
+  return {
+    ...result,
+    titleHint: "new thread",
+  };
 }
 
 export function parseIngestArgs(argv: string[]): IngestArgs {
@@ -98,30 +142,41 @@ async function readPayload(args: IngestArgs): Promise<unknown> {
 
 export async function runIngest(argv: string[]): Promise<void> {
   const args = parseIngestArgs(argv);
+
+  // Cursor waits on hook stdout before it proceeds, so respond immediately.
+  // Codex SessionStart can treat stdout as extra context, so keep stdout clean
+  // for non-Cursor sources.
+  if (args.source === "cursor") {
+    process.stdout.write("{}\n");
+  }
+
   const rawPayload = await readPayload(args);
 
-  // Cursor hooks expect JSON on stdout. Respond immediately after reading
-  // stdin so Cursor never hangs — even if adapter parsing fails below.
-  // Harmless for Claude Code / Codex (stdout captured but not parsed).
-  process.stdout.write("{}\n");
-
-  // Cursor loads Claude/Codex hooks as Third Party Hooks, causing
-  // `--source claude` and `--source codex` to fire inside Cursor.
-  // Detect this mismatch and bail out — only `--source cursor` should
-  // process Cursor payloads.
-  if (
-    rawPayload &&
-    typeof rawPayload === "object" &&
-    "hook_event_name" in rawPayload &&
-    args.source !== "cursor"
-  ) {
+  // Guard 1: Cursor Third Party Hooks — Cursor fires Claude/Codex hooks
+  // with its own payload (contains `hook_event_name`). Skip non-Cursor sources.
+  if (args.source !== "cursor" && isCursorHookPayload(rawPayload)) {
     if (process.env["AGENT_TITLE_DEBUG"]) {
       console.error(`[agent-title] skipping: Cursor payload with --source ${args.source}`);
     }
     return;
   }
 
-  const result = parsePayload(args.source as AgentSource, rawPayload);
+  const isCodexSessionStart = args.source === "codex" && isCodexSessionStartPayload(rawPayload);
+  let result = parsePayload(args.source as AgentSource, rawPayload);
+
+  if (isCodexSessionStart) {
+    const resolved = await resolveCodexFromRollout({
+      sessionId: typeof rawPayload["session_id"] === "string" ? rawPayload["session_id"] : undefined,
+      cwd: typeof rawPayload["cwd"] === "string" ? rawPayload["cwd"] : undefined,
+      transcriptPath:
+        typeof rawPayload["transcript_path"] === "string" ? rawPayload["transcript_path"] : undefined,
+    });
+    if (resolved) {
+      result = resolved;
+    }
+  }
+
+  result = applyCodexSessionStartFallbackTitle(result, isCodexSessionStart);
 
   const state = await loadState();
   const { state: newState, session } = normalizeAndMerge(state, result);

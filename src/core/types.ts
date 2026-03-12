@@ -36,6 +36,8 @@ export interface SessionState {
   latestAssistantText?: string;
   /** Path to the transcript file (Claude Code specific). */
   transcriptPath?: string;
+  /** Stable fallback label when no user prompt is available yet. */
+  titleHint?: string;
 
   /** Generated display title (e.g. "Claude: implement oauth callback"). */
   title?: string;
@@ -57,6 +59,7 @@ export interface AdapterResult {
   latestUserText?: string;
   latestAssistantText?: string;
   transcriptPath?: string;
+  titleHint?: string;
 }
 
 /** The on-disk state file format. */
@@ -75,7 +78,7 @@ export interface TitleConfig {
 }
 
 export const DEFAULT_TITLE_CONFIG: TitleConfig = {
-  maxLength: 60,
+  maxLength: 16,
   prefixEnabled: true,
 };
 

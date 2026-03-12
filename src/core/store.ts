@@ -91,6 +91,7 @@ export function mergeSession(
       latestUserText: update.latestUserText,
       latestAssistantText: update.latestAssistantText,
       transcriptPath: update.transcriptPath,
+      titleHint: update.titleHint,
       title: update.title,
       createdAt: now,
       updatedAt: now,
@@ -105,6 +106,7 @@ export function mergeSession(
     latestUserText: update.latestUserText ?? existing.latestUserText,
     latestAssistantText: update.latestAssistantText ?? existing.latestAssistantText,
     transcriptPath: update.transcriptPath ?? existing.transcriptPath,
+    titleHint: update.titleHint ?? existing.titleHint,
     title: update.title ?? existing.title,
     updatedAt: now,
   };

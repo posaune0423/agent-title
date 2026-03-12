@@ -4,13 +4,13 @@
  * Checks:
  *   - Bun runtime version
  *   - State file path and existing session count
- *   - TTY detection (stdout, /dev/tty, AGENT_TITLE_TTY)
+ *   - TTY detection (stdout, parent TTY, AGENT_TITLE_TTY)
  *   - Title write test
  *   - Setup hints for each agent source and terminal emulator
  */
 
 import { getStatePath, getStateDir, loadState } from "../core/store.ts";
-import { isTTY, testTitleWrite, writeTitle } from "../core/osc.ts";
+import { isTTY, testTitleWrite } from "../core/osc.ts";
 
 export async function runDoctor(): Promise<void> {
   console.log("agent-title doctor\n");
@@ -47,21 +47,7 @@ export async function runDoctor(): Promise<void> {
   if (titleTest.error) {
     console.log(`  error: ${titleTest.error}`);
   }
-
-  // Restore the most recent session's real title after the diagnostic probe
-  if (titleTest.ok) {
-    try {
-      const state = await loadState();
-      const latest = Object.values(state.sessions)
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-      if (latest?.title) {
-        writeTitle(latest.title);
-        console.log(`  restored title:  ${latest.title}`);
-      }
-    } catch {
-      // state unavailable — leave the test title as-is
-    }
-  }
+  console.log("  note:            doctor does not restore saved session titles");
   console.log();
 
   // ── Agent setup hints ──
@@ -78,12 +64,25 @@ export async function runDoctor(): Promise<void> {
   console.log();
 
   console.log("Codex CLI setup:");
-  console.log("  Codex notify can call agent-title directly with the emitted JSON payload:");
+  console.log("  Add to project-local .codex/config.toml:");
   console.log('  notify = ["agent-title", "ingest", "--source", "codex"]');
-  console.log("  This avoids the global-history race between concurrent Codex sessions.");
-  console.log("  See the checked-in snippet at ./.codex/config.toml for the minimal setup.");
-  console.log("  `agent-title codex-sync` remains available as a manual fallback:");
-  console.log("  it uses `CODEX_THREAD_ID` when present, else falls back to the latest history entry.");
+  console.log("  [features]");
+  console.log("  codex_hooks = true");
+  console.log();
+  console.log("  Add to project-local .codex/hooks.json:");
+  console.log('  {');
+  console.log('    "hooks": {');
+  console.log('      "SessionStart": [{');
+  console.log('        "matcher": "^(startup|resume)$",');
+  console.log('        "hooks": [{');
+  console.log('          "type": "command",');
+  console.log('          "command": "agent-title ingest --source codex"');
+  console.log('        }]');
+  console.log('      }]');
+  console.log('    }');
+  console.log('  }');
+  console.log("  `agent-title` resolves Codex history + rollout JSONL internally when SessionStart has no prompt yet.");
+  console.log("  `agent-title codex-sync` remains available as a manual recovery command.");
   console.log();
 
   console.log("Cursor setup:");

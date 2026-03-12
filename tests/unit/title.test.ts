@@ -58,29 +58,54 @@ describe("generateTitle", () => {
   }
 
   test("uses firstUserText as body", () => {
-    const title = generateTitle(makeSession({ firstUserText: "implement oauth" }));
+    const title = generateTitle(
+      makeSession({ firstUserText: "implement oauth" }),
+      { maxLength: 60, prefixEnabled: true },
+    );
     expect(title).toBe("Claude: implement oauth");
   });
 
   test("falls back to latestUserText", () => {
-    const title = generateTitle(makeSession({ latestUserText: "fix tests" }));
+    const title = generateTitle(
+      makeSession({ latestUserText: "fix tests" }),
+      { maxLength: 60, prefixEnabled: true },
+    );
     expect(title).toBe("Claude: fix tests");
   });
 
   test("falls back to sessionId", () => {
-    const title = generateTitle(makeSession({}));
+    const title = generateTitle(makeSession({}), {
+      maxLength: 60,
+      prefixEnabled: true,
+    });
     expect(title).toBe("Claude: test-session");
   });
 
   test("prefixes with source name", () => {
-    const claude = generateTitle(makeSession({ source: "claude", firstUserText: "a" }));
+    const claude = generateTitle(
+      makeSession({ source: "claude", firstUserText: "a" }),
+      { maxLength: 60, prefixEnabled: true },
+    );
     expect(claude.startsWith("Claude: ")).toBe(true);
 
-    const codex = generateTitle(makeSession({ source: "codex", firstUserText: "a" }));
+    const codex = generateTitle(
+      makeSession({ source: "codex", firstUserText: "a" }),
+      { maxLength: 60, prefixEnabled: true },
+    );
     expect(codex.startsWith("Codex: ")).toBe(true);
 
-    const cursor = generateTitle(makeSession({ source: "cursor", firstUserText: "a" }));
+    const cursor = generateTitle(
+      makeSession({ source: "cursor", firstUserText: "a" }),
+      { maxLength: 60, prefixEnabled: true },
+    );
     expect(cursor.startsWith("Cursor: ")).toBe(true);
+  });
+
+  test("uses default maxLength of 16", () => {
+    const title = generateTitle(
+      makeSession({ firstUserText: "1234567890abcdef" }),
+    );
+    expect(title).toBe("Claude: 1234567…");
   });
 
   test("respects maxLength", () => {
@@ -100,7 +125,10 @@ describe("generateTitle", () => {
   });
 
   test("sanitizes body text", () => {
-    const title = generateTitle(makeSession({ firstUserText: "fix\nbug\tin  prod" }));
+    const title = generateTitle(
+      makeSession({ firstUserText: "fix\nbug\tin  prod" }),
+      { maxLength: 60, prefixEnabled: true },
+    );
     expect(title).toBe("Claude: fix bug in prod");
   });
 });

@@ -26,6 +26,7 @@ const USAGE = `agent-title v${VERSION}
 Dynamic terminal title updater for multi-agent coding sessions.
 
 Usage:
+  agent-title
   agent-title ingest --source <claude|codex|cursor> [--payload <json>]
   agent-title codex-sync
   agent-title ls [--source <name>] [--json]
@@ -34,8 +35,9 @@ Usage:
   agent-title --help | --version
 
 Commands:
+  (no command)  Manually sync Codex title from local session data
   ingest   Receive agent event, update session state and terminal title
-  codex-sync  Sync title from the latest local Codex history entry
+  codex-sync  Manually sync title from local Codex history / rollout JSONL
   ls       List tracked sessions across all sources
   doctor   Diagnose environment and show setup hints
   debug    Parse a payload without side effects (for troubleshooting)
@@ -49,8 +51,13 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const command = args[0];
 
-  if (!command || command === "--help" || command === "-h") {
+  if (command === "--help" || command === "-h") {
     console.log(USAGE);
+    return;
+  }
+
+  if (!command) {
+    await runCodexSync();
     return;
   }
 

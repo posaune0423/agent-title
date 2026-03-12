@@ -8,7 +8,7 @@ Coding agent (Claude Code / Codex / Cursor) のセッションから terminal ta
 
 ## Solution
 
-agent のセッション開始時に prompt を取得し、terminal tab title を更新する。
+agent の hook / notify event を受けて session data を解決し、terminal tab title を更新する。
 
 ```
 Before:  [node]  [node]  [codex-aarch64-app]
@@ -75,8 +75,8 @@ agent-title doctor    # 環境診断 — title 書き込みが ok か確認
 # Claude Code hook から（stdin に JSON が pipe される）
 agent-title ingest --source claude
 
-# Codex の最新ローカル履歴から同期する場合
-agent-title codex-sync
+# Codex SessionStart / notify から
+agent-title ingest --source codex
 
 # Codex 互換 payload を直接渡す場合
 agent-title ingest --source codex --payload '{"session_id":"t1","text":"backtest pnl drift"}'
@@ -87,37 +87,47 @@ agent-title ingest --source cursor --payload '{"session_id":"c1","prompt":"ui po
 
 ## Codex について
 
-2026-03-13 時点で、手元の Codex CLI には Claude Code / Cursor のような prompt-submit hook は見当たらないが、
-`notify` では JSON payload がコマンドライン引数として渡される。
+Codex では project-local の `SessionStart` hook で `agent-title` を呼び、`agent-title` 側で `~/.codex/history.jsonl` と `~/.codex/sessions/**/*.jsonl` を読んで title に必要な情報を補完する。
 
-つまり、Codex では `notify` を使うのが現実的で、現在は 2 つの経路をサポートしている。
+`SessionStart` 直後は prompt が payload に無いことがあるため、`agent-title ingest --source codex` は `session_id` / `cwd` / `transcript_path` を手掛かりに rollout JSONL を解決して title を作る。まだ user message が見つからない間は `Codex: new thre…` を出し、turn 完了後の更新は `notify` でも同じ `ingest` 経路を使える。
 
-1. `agent-title ingest --source codex`
-   Codex `notify` が渡す payload をそのまま ingest して title を更新する。
-   `thread-id` と `cwd` が payload に含まれるので、他プロジェクトの並行 Codex セッションと混線しない。
-2. `agent-title ingest --source codex --payload ...`
-   外部 wrapper が Codex payload を直接渡せる場合はこちらを使う。
-3. `agent-title codex-sync`
-   `~/.codex/history.jsonl` を読む fallback。`CODEX_THREAD_ID` があればその thread を優先する。
-
-Codex の turn 完了ごとに title を自動更新したい場合は `notify` を使う。
-
-`notify` の最小設定例:
-
-`~/.codex/config.toml`
+project-local `.codex/config.toml`
 ```toml
 notify = ["agent-title", "ingest", "--source", "codex"]
+
+[features]
+codex_hooks = true
 ```
 
-このリポジトリには同じ内容の参照スニペットを [`.codex/config.toml`](/Users/asumayamada/Private/agent-title/.codex/config.toml) に置いている。
+project-local `.codex/hooks.json`
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "^(startup|resume)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agent-title ingest --source codex"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+このリポジトリには同じ内容の参照スニペットを [`.codex/config.toml`](/Users/asumayamada/Private/agent-title/.codex/config.toml) と [`.codex/hooks.json`](/Users/asumayamada/Private/agent-title/.codex/hooks.json) に置いている。
 
 **処理フロー:**
 1. JSON payload を受け取る
 2. source adapter で parse（field 名の差異を吸収）
-3. session state を load → merge（`firstUserText` は初回のみ書き込み）
-4. title を生成（`"Claude: implement oauth callback fix"`）
-5. OSC escape sequence で terminal title を更新
-6. state を save
+3. Codex `SessionStart` ならローカルの history / rollout JSONL から session data を補完
+4. session state を load → merge（`firstUserText` は初回のみ書き込み）
+5. title を生成（`"Claude: implement oauth callback fix"`）
+6. OSC escape sequence で terminal title を更新
+7. state を save
 
 **resume / thread 切り替え時の挙動:**
 - 同じ `session_id` で再度 ingest → `firstUserText` は保持され、tab title は安定
@@ -131,14 +141,15 @@ agent-title ls --source claude      # Claude のみ
 agent-title ls --json               # JSON 出力（jq / fzf と組み合わせ可能）
 ```
 
-### `codex-sync` — 最新の Codex 履歴から title を同期
+### `codex-sync` — 手動でローカルの Codex session data から title を再同期
 
 ```sh
+agent-title
 agent-title codex-sync
 ```
 
-`~/.codex/history.jsonl` を読み、`CODEX_THREAD_ID` があればその thread の最新履歴から `Codex: ...` を再生成する。
-`CODEX_THREAD_ID` がない場合は最新履歴を使う。Codex の `notify` から呼ぶ fallback 用。
+通常運用では Codex の `SessionStart` hook / `notify` から `agent-title ingest --source codex` を呼ぶ。
+`codex-sync` は手動復旧や debug 用で、`~/.codex/history.jsonl` と `~/.codex/sessions/**/*.jsonl` を読み直して title を再生成する。
 
 ### `doctor` — 環境診断
 
@@ -171,7 +182,7 @@ Source prefix + first user prompt (sanitised, truncated)
 
 - `firstUserText`（最初の prompt）を優先 → セッションを通じて title が安定する
 - 改行・制御文字は除去、連続空白は圧縮
-- 最大長は設定可能（default: 60 chars）
+- 最大長は設定可能（default: 16 chars）
 
 ## How OSC title reaches the terminal
 
@@ -180,7 +191,7 @@ agent-title は以下の順で書き込みを試みる:
 
 1. `AGENT_TITLE_TTY` 環境変数（明示指定）
 2. `stdout`（TTY に接続されている場合）
-3. `/dev/tty`（controlling terminal — hook command でも到達する）
+3. 親プロセスの TTY（`ps` で解決）
 
 ## State
 

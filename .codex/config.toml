@@ -1,9 +1,6 @@
-# Reference snippet for Codex CLI notify integration.
-#
-# Codex CLI 0.114.0 in this environment documents `~/.codex/config.toml` as the
-# active config file. Copy or merge this `notify` entry into that file.
-#
-# Codex `notify` appends a single JSON payload argument, and `agent-title
-# ingest --source codex` accepts that positional payload directly.
-
 notify = ["agent-title", "ingest", "--source", "codex"]
+
+suppress_unstable_features_warning = true
+
+[features]
+codex_hooks = true

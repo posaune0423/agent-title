@@ -13,7 +13,7 @@ describe("normalizeAndMerge", () => {
       latestUserText: "implement oauth callback fix",
     });
 
-    expect(session.title).toBe("Claude: implement oauth callback fix");
+    expect(session.title).toBe("Claude: impleme…");
     expect(session.firstUserText).toBe("implement oauth callback fix");
     expect(state.sessions["claude:s1"]).toBeDefined();
   });
@@ -50,7 +50,7 @@ describe("normalizeAndMerge", () => {
     });
 
     expect(Object.keys(s2.sessions)).toHaveLength(2);
-    expect(s2.sessions["claude:a"]?.title).toBe("Claude: claude task");
-    expect(s2.sessions["codex:b"]?.title).toBe("Codex: codex task");
+    expect(s2.sessions["claude:a"]?.title).toBe("Claude: claude …");
+    expect(s2.sessions["codex:b"]?.title).toBe("Codex: codex ta…");
   });
 });

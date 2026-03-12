@@ -9,7 +9,11 @@
  *   1. AGENT_TITLE_TTY env var → explicit TTY path (for advanced setups)
  *   2. stdout                  → if stdout is a TTY, write directly
  *   3. Parent process TTY      → via `ps -p <PPID> -o tty=` (hook commands)
- *   4. /dev/tty                → controlling terminal fallback
+ *
+ * If none of the above yields a TTY, the write is skipped.
+ * We intentionally do NOT fall back to /dev/tty because agents
+ * embedded inside other editors (e.g. Codex inside Cursor) would
+ * route their title writes to the wrong terminal.
  *
  * VS Code setup:
  *   Set `terminal.integrated.tabs.title` to `${sequence}` in settings.json
@@ -38,7 +42,6 @@ export function osc2Sequence(title: string): string {
  *   1. AGENT_TITLE_TTY — explicit override for edge cases
  *   2. stdout          — when running interactively
  *   3. Parent TTY      — via ps, for hook commands where stdout is piped
- *   4. /dev/tty        — controlling terminal fallback
  *
  * @returns true if the write succeeded via any strategy
  *
@@ -73,8 +76,10 @@ export function writeTitle(title: string): boolean {
     if (ok) return true;
   }
 
-  // Strategy 4: /dev/tty — the controlling terminal.
-  return writeTo("/dev/tty", seq);
+  // No specific TTY found — skip the write rather than falling back to
+  // /dev/tty, which can route to the wrong terminal when agents (e.g. Codex
+  // embedded inside Cursor) fire from processes with no controlling terminal.
+  return false;
 }
 
 /**
@@ -136,24 +141,40 @@ function writeTo(path: string, data: string): boolean {
 }
 
 /**
- * Write a title to the terminal after a short delay via a detached process.
+ * Write a title to the terminal at multiple intervals via a detached process.
  *
- * Cursor overwrites the tab title with "Cursor Hook Check" after the
- * beforeSubmitPrompt hook exits. By deferring the OSC write, we let
- * Cursor finish its hook UI, then reassert our title.
+ * Cursor overwrites the tab title (e.g. "Cursor Hook Check") at
+ * unpredictable times after the beforeSubmitPrompt hook exits.
+ * A single deferred write often loses the race.  Writing at several
+ * intervals (200 ms, 600 ms, 1.5 s) makes it virtually certain that
+ * at least one write lands after Cursor's last overwrite.
  */
-export function writeTitleDeferred(title: string, delayMs = 300): boolean {
+export function writeTitleDeferred(
+  title: string,
+  delays: number[] = [200, 600, 1500],
+): boolean {
   const ttyPath =
     process.env["AGENT_TITLE_TTY"] ??
-    resolveParentTTY() ??
-    "/dev/tty";
+    resolveParentTTY();
+
+  if (!ttyPath) return false;
 
   const escaped = title.replace(/'/g, "'\\''");
-  const child = spawn(
-    "sh",
-    ["-c", `sleep ${delayMs / 1000} && printf '\\033]0;${escaped}\\007' > '${ttyPath}'`],
-    { detached: true, stdio: "ignore" },
-  );
+  const writeCmd = `printf '\\033]0;${escaped}\\007' > '${ttyPath}'`;
+
+  // Build sequential sleep-then-write commands with cumulative delays.
+  // e.g. sleep 0.2 && write; sleep 0.4 && write; sleep 0.9 && write
+  let prev = 0;
+  const parts = delays.map((ms) => {
+    const delta = (ms - prev) / 1000;
+    prev = ms;
+    return `sleep ${delta} && ${writeCmd}`;
+  });
+
+  const child = spawn("sh", ["-c", parts.join("; ")], {
+    detached: true,
+    stdio: "ignore",
+  });
   child.unref();
   return true;
 }
@@ -190,6 +211,5 @@ export function testTitleWrite(): { ok: boolean; method: string; error?: string 
     if (ok) return { ok: true, method: `parent-tty:${parentTTY}` };
   }
 
-  const ok = writeTo("/dev/tty", oscSequence("agent-title:test"));
-  return { ok, method: "/dev/tty", error: ok ? undefined : "Could not open /dev/tty" };
+  return { ok: false, method: "none", error: "No TTY found (env, stdout, or parent process)" };
 }

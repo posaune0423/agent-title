@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "^(startup|resume)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agent-title ingest --source codex",
+            "timeout": 10,
+            "statusMessage": "Loading Codex session title"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -9,7 +9,14 @@ const PROJECT_ROOT = join(import.meta.dir, "../..");
 function spawnCli(args: string[], opts: { env?: Record<string, string | undefined>; cwd?: string } = {}) {
   return Bun.spawn(["bun", "run", CLI_PATH, ...args], {
     cwd: opts.cwd ?? PROJECT_ROOT,
-    env: { ...process.env, ...opts.env },
+    env: {
+      ...process.env,
+      // Clear Cursor context vars by default so non-Cursor tests aren't
+      // skipped when the test suite itself runs inside Cursor Agent.
+      CURSOR_AGENT: undefined,
+      CURSOR_TRACE_ID: undefined,
+      ...opts.env,
+    },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -75,7 +82,7 @@ describe("ingest → state update", () => {
     const state = await readState();
     const session = state.sessions["codex:codex-t1"];
     expect(session).toBeDefined();
-    expect(session.title).toBe("Codex: backtest pnl drift investigation");
+    expect(session.title).toBe("Codex: backtest…");
   });
 
   test("current Codex payload with session_id -> ingest -> title generated", async () => {
@@ -94,7 +101,152 @@ describe("ingest → state update", () => {
     const state = await readState();
     const session = state.sessions["codex:codex-s1"];
     expect(session).toBeDefined();
-    expect(session.title).toBe("Codex: investigate stale terminal title");
+    expect(session.title).toBe("Codex: investig…");
+  });
+
+  test("Codex SessionStart payload -> ingest resolves rollout user message for title", async () => {
+    const projectDir = join(tempDir, "project-session-start");
+    await mkdir(join(tempDir, ".codex", "sessions", "2026", "03", "13"), { recursive: true });
+    await mkdir(projectDir, { recursive: true });
+    const transcriptPath = join(
+      tempDir,
+      ".codex",
+      "sessions",
+      "2026",
+      "03",
+      "13",
+      "rollout-2026-03-13T07-20-00-codex-start-1.jsonl",
+    );
+    await Bun.write(
+      transcriptPath,
+      [
+        {
+          timestamp: "2026-03-12T22:20:00.000Z",
+          type: "session_meta",
+          payload: { id: "codex-start-1", cwd: projectDir },
+        },
+        {
+          timestamp: "2026-03-12T22:20:01.000Z",
+          type: "event_msg",
+          payload: { type: "user_message", message: "derive from session start rollout" },
+        },
+      ].map((line) => JSON.stringify(line)).join("\n") + "\n",
+    );
+
+    const payload = JSON.stringify({
+      session_id: "codex-start-1",
+      cwd: projectDir,
+      transcript_path: transcriptPath,
+      hook_event_name: "SessionStart",
+      model: "gpt-5.4",
+      permission_mode: "bypassPermissions",
+      source: "startup",
+    });
+
+    const proc = spawnCli(
+      ["ingest", "--source", "codex", "--payload", payload],
+      { env: { HOME: tempDir } },
+    );
+    await proc.exited;
+
+    const state = await readState();
+    const session = state.sessions["codex:codex-start-1"];
+    expect(session).toBeDefined();
+    expect(session.firstUserText).toBe("derive from session start rollout");
+    expect(session.transcriptPath).toBe(transcriptPath);
+    expect(session.title).toBe("Codex: derive f…");
+  });
+
+  test("Codex SessionStart payload -> ingest does not emit placeholder stdout", async () => {
+    const projectDir = join(tempDir, "project-session-start-stdout");
+    await mkdir(join(tempDir, ".codex", "sessions", "2026", "03", "13"), { recursive: true });
+    await mkdir(projectDir, { recursive: true });
+    const transcriptPath = join(
+      tempDir,
+      ".codex",
+      "sessions",
+      "2026",
+      "03",
+      "13",
+      "rollout-2026-03-13T07-20-30-codex-start-stdout.jsonl",
+    );
+    await Bun.write(
+      transcriptPath,
+      [
+        {
+          timestamp: "2026-03-12T22:20:30.000Z",
+          type: "session_meta",
+          payload: { id: "codex-start-stdout", cwd: projectDir },
+        },
+      ].map((line) => JSON.stringify(line)).join("\n") + "\n",
+    );
+
+    const payload = JSON.stringify({
+      session_id: "codex-start-stdout",
+      cwd: projectDir,
+      transcript_path: transcriptPath,
+      hook_event_name: "SessionStart",
+      model: "gpt-5.4",
+      permission_mode: "bypassPermissions",
+      source: "startup",
+    });
+
+    const proc = spawnCli(
+      ["ingest", "--source", "codex", "--payload", payload],
+      { env: { HOME: tempDir } },
+    );
+    const stdout = await new Response(proc.stdout).text();
+    const exitCode = await proc.exited;
+
+    expect(exitCode).toBe(0);
+    expect(stdout).toBe("");
+  });
+
+  test("Codex SessionStart payload -> ingest falls back to new thread when rollout has no user message", async () => {
+    const projectDir = join(tempDir, "project-session-name");
+    await mkdir(join(tempDir, ".codex", "sessions", "2026", "03", "13"), { recursive: true });
+    await mkdir(projectDir, { recursive: true });
+    const transcriptPath = join(
+      tempDir,
+      ".codex",
+      "sessions",
+      "2026",
+      "03",
+      "13",
+      "rollout-2026-03-13T07-21-00-codex-start-2.jsonl",
+    );
+    await Bun.write(
+      transcriptPath,
+      [
+        {
+          timestamp: "2026-03-12T22:21:00.000Z",
+          type: "session_meta",
+          payload: { id: "codex-start-2", cwd: projectDir },
+        },
+      ].map((line) => JSON.stringify(line)).join("\n") + "\n",
+    );
+
+    const payload = JSON.stringify({
+      session_id: "codex-start-2",
+      cwd: projectDir,
+      transcript_path: transcriptPath,
+      hook_event_name: "SessionStart",
+      model: "gpt-5.4",
+      permission_mode: "bypassPermissions",
+      source: "startup",
+    });
+
+    const proc = spawnCli(
+      ["ingest", "--source", "codex", "--payload", payload],
+      { env: { HOME: tempDir } },
+    );
+    await proc.exited;
+
+    const state = await readState();
+    const session = state.sessions["codex:codex-start-2"];
+    expect(session).toBeDefined();
+    expect(session.firstUserText).toBeUndefined();
+    expect(session.title).toBe("Codex: new thre…");
   });
 
   test("Codex notify payload passed as a positional JSON argument -> ingest -> title generated", async () => {
@@ -115,7 +267,7 @@ describe("ingest → state update", () => {
     const session = state.sessions["codex:codex-notify-1"];
     expect(session).toBeDefined();
     expect(session.cwd).toBe("/work/notify");
-    expect(session.title).toBe("Codex: use notify payload directly");
+    expect(session.title).toBe("Codex: use noti…");
   });
 
   test("resume preserves firstUserText", async () => {
@@ -144,7 +296,7 @@ describe("ingest → state update", () => {
     const session = state.sessions["claude:resume-1"];
     expect(session.firstUserText).toBe("original task");
     expect(session.latestUserText).toBe("follow up question");
-    expect(session.title).toBe("Claude: original task");
+    expect(session.title).toBe("Claude: origina…");
   });
 
   test("thread switch updates title to new session", async () => {
@@ -170,6 +322,55 @@ describe("ingest → state update", () => {
     const state = await readState();
     expect(state.sessions["claude:thread-a"].title).toBe("Claude: task A");
     expect(state.sessions["claude:thread-b"].title).toBe("Claude: task B");
+  });
+
+  test("codex ingest still updates the Codex tab inside Cursor-hosted terminals", async () => {
+    const payload = JSON.stringify({
+      thread_id: "codex-cursor-1",
+      cwd: "/work",
+      input_messages: [{ content: "should still title the codex tab" }],
+    });
+    const ttyCapturePath = join(tempDir, "codex-tty.txt");
+
+    const proc = spawnCli(
+      ["ingest", "--source", "codex", "--payload", payload],
+      {
+        env: {
+          HOME: tempDir,
+          CURSOR_TRACE_ID: "abc123",
+          AGENT_TITLE_TTY: ttyCapturePath,
+        },
+      },
+    );
+    await proc.exited;
+
+    const state = await readState();
+    expect(state).not.toBeNull();
+    expect(state.sessions["codex:codex-cursor-1"]?.title).toBe("Codex: should s…");
+
+    const ttyOutput = await Bun.file(ttyCapturePath).text();
+    expect(ttyOutput).toContain("Codex: should s…");
+  });
+
+  test("cursor ingest works inside Cursor context", async () => {
+    const payload = JSON.stringify({
+      conversation_id: "cursor-ok-1",
+      prompt: "this should work in Cursor context",
+      workspace_roots: ["/project"],
+      hook_event_name: "beforeSubmitPrompt",
+    });
+
+    const proc = spawnCli(
+      ["ingest", "--source", "cursor", "--payload", payload],
+      { env: { HOME: tempDir, CURSOR_AGENT: "1" } },
+    );
+    await proc.exited;
+
+    const state = await readState();
+    expect(state).not.toBeNull();
+    const session = state.sessions["cursor:cursor-ok-1"];
+    expect(session).toBeDefined();
+    expect(session.title).toContain("Cursor:");
   });
 
   test("ingest succeeds when stdout is piped (hook context)", async () => {
@@ -220,6 +421,15 @@ describe("ls", () => {
     await Bun.write(
       join(codexDir, "history.jsonl"),
       lines.map((line) => JSON.stringify(line)).join("\n") + "\n",
+    );
+  }
+
+  async function seedCodexRollout(sessionId: string, cwd: string, entries: unknown[]) {
+    const dir = join(tempDir, ".codex", "sessions", "2026", "03", "13");
+    await mkdir(dir, { recursive: true });
+    await Bun.write(
+      join(dir, `rollout-2026-03-13T07-10-00-${sessionId}.jsonl`),
+      entries.map((line) => JSON.stringify(line)).join("\n") + "\n",
     );
   }
 
@@ -289,7 +499,31 @@ describe("ls", () => {
     const state = await readState();
     const session = state.sessions["codex:current-session"];
     expect(session).toBeDefined();
-    expect(session.title).toBe("Codex: investigate stale codex title");
+    expect(session.title).toBe("Codex: investig…");
+  });
+
+  test("codex-sync still updates the Codex tab inside Cursor-hosted terminals", async () => {
+    await seedCodexHistory([
+      { session_id: "codex-cursor-1", text: "should update the codex tab" },
+    ]);
+    const ttyCapturePath = join(tempDir, "codex-sync-tty.txt");
+
+    const proc = spawnCli(["codex-sync"], {
+      env: {
+        HOME: tempDir,
+        CURSOR_AGENT: "1",
+        AGENT_TITLE_TTY: ttyCapturePath,
+      },
+    });
+    const exitCode = await proc.exited;
+    expect(exitCode).toBe(0);
+
+    const state = await readState();
+    expect(state).not.toBeNull();
+    expect(state.sessions["codex:codex-cursor-1"]?.title).toBe("Codex: should u…");
+
+    const ttyOutput = await Bun.file(ttyCapturePath).text();
+    expect(ttyOutput).toContain("Codex: should u…");
   });
 
   test("codex-sync prefers the notify thread over the latest global history entry", async () => {
@@ -310,7 +544,102 @@ describe("ls", () => {
     const wanted = state.sessions["codex:wanted-session"];
     const other = state.sessions["codex:other-session"];
     expect(wanted).toBeDefined();
-    expect(wanted.title).toBe("Codex: track the active codex thread");
+    expect(wanted.title).toBe("Codex: track th…");
     expect(other).toBeUndefined();
+  });
+
+  test("codex-sync falls back to rollout JSONL for the current cwd", async () => {
+    const projectDir = join(tempDir, "project-a");
+    await mkdir(projectDir, { recursive: true });
+    await seedCodexRollout("rollout-session-1", projectDir, [
+      {
+        timestamp: "2026-03-12T22:10:00.000Z",
+        type: "session_meta",
+        payload: {
+          id: "rollout-session-1",
+          cwd: projectDir,
+        },
+      },
+      {
+        timestamp: "2026-03-12T22:10:01.000Z",
+        type: "event_msg",
+        payload: {
+          type: "user_message",
+          message: "derive title from rollout json",
+        },
+      },
+    ]);
+
+    const proc = spawnCli(["codex-sync"], {
+      env: { HOME: tempDir },
+      cwd: projectDir,
+    });
+    await proc.exited;
+
+    const state = await readState();
+    const session = state.sessions["codex:rollout-session-1"];
+    expect(session).toBeDefined();
+    expect(session.title).toBe("Codex: derive t…");
+    expect(session.cwd).toBe(projectDir);
+  });
+
+  test("agent-title with no command defaults to Codex sync using rollout JSONL", async () => {
+    const projectDir = join(tempDir, "project-b");
+    await mkdir(projectDir, { recursive: true });
+    await seedCodexRollout("rollout-session-2", projectDir, [
+      {
+        timestamp: "2026-03-12T22:11:00.000Z",
+        type: "session_meta",
+        payload: {
+          id: "rollout-session-2",
+          cwd: projectDir,
+        },
+      },
+      {
+        timestamp: "2026-03-12T22:11:01.000Z",
+        type: "event_msg",
+        payload: {
+          type: "user_message",
+          message: "default command should sync title",
+        },
+      },
+    ]);
+
+    const proc = spawnCli([], {
+      env: { HOME: tempDir },
+      cwd: projectDir,
+    });
+    await proc.exited;
+
+    const state = await readState();
+    const session = state.sessions["codex:rollout-session-2"];
+    expect(session).toBeDefined();
+    expect(session.title).toBe("Codex: default …");
+  });
+
+  test("codex-sync falls back to project name when rollout has no user message", async () => {
+    const projectDir = join(tempDir, "project-c");
+    await mkdir(projectDir, { recursive: true });
+    await seedCodexRollout("rollout-session-3", projectDir, [
+      {
+        timestamp: "2026-03-12T22:12:00.000Z",
+        type: "session_meta",
+        payload: {
+          id: "rollout-session-3",
+          cwd: projectDir,
+        },
+      },
+    ]);
+
+    const proc = spawnCli(["codex-sync"], {
+      env: { HOME: tempDir },
+      cwd: projectDir,
+    });
+    await proc.exited;
+
+    const state = await readState();
+    const session = state.sessions["codex:rollout-session-3"];
+    expect(session).toBeDefined();
+    expect(session.title).toBe("Codex: project-c");
   });
 });

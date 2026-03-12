@@ -64,8 +64,9 @@ export function generateTitle(
   const body =
     session.firstUserText ??
     session.latestUserText ??
+    session.titleHint ??
     session.sessionId;
   const sanitized = sanitize(body);
-  const maxBody = config.maxLength - prefix.length;
-  return prefix + truncate(sanitized, Math.max(maxBody, 10));
+  const maxBody = Math.max(config.maxLength - prefix.length, 1);
+  return prefix + truncate(sanitized, maxBody);
 }

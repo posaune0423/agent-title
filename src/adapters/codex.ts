@@ -15,6 +15,7 @@
  */
 
 import type { AdapterResult } from "../core/types.ts";
+import { basename } from "node:path";
 
 interface CodexPayload {
   // Session identity (required — one variant must be present)
@@ -26,6 +27,9 @@ interface CodexPayload {
   sessionId?: string;
 
   cwd?: string;
+  transcript_path?: string;
+  "transcript-path"?: string;
+  transcriptPath?: string;
 
   // Message history — array of strings or message objects
   input_messages?: unknown[];
@@ -40,6 +44,16 @@ interface CodexPayload {
   // Direct prompt field (simpler payloads)
   prompt?: string;
   text?: string;
+}
+
+function extractTranscriptPath(data: CodexPayload): string | undefined {
+  return data.transcript_path ?? data["transcript-path"] ?? data.transcriptPath;
+}
+
+function deriveTitleHint(cwd: string | undefined): string | undefined {
+  if (!cwd) return undefined;
+  const name = basename(cwd);
+  return name && name !== "/" ? name : undefined;
 }
 
 function extractThreadId(data: CodexPayload): string {
@@ -98,11 +112,15 @@ export function parseCodex(raw: unknown): AdapterResult {
   const sessionId = extractThreadId(data);
   const userText = extractFirstMessage(data);
   const assistantText = extractAssistantText(data);
+  const transcriptPath = extractTranscriptPath(data);
+  const titleHint = deriveTitleHint(data.cwd);
 
   return {
     source: "codex",
     sessionId,
     cwd: data.cwd,
+    transcriptPath,
+    titleHint,
     latestUserText: userText,
     firstUserText: userText,
     latestAssistantText: assistantText,
