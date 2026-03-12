@@ -1,0 +1,22 @@
+{
+  "name": "agent-title",
+  "version": "0.1.0",
+  "description": "Dynamic terminal title updater for multi-agent coding sessions",
+  "module": "src/cli.ts",
+  "type": "module",
+  "bin": {
+    "agent-title": "src/cli.ts"
+  },
+  "scripts": {
+    "dev": "bun run src/cli.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "link": "bun link"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  }
+}
