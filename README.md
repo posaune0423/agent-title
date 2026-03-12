@@ -12,7 +12,7 @@ agent の hook / notify event を受けて session data を解決し、terminal 
 
 ```
 Before:  [node]  [node]  [codex-aarch64-app]
-After:   [Claude: implement oauth callback]  [Claude: fix auth tests]  [Codex: backtest pnl drift]
+After:   [✳ implement oauth callback]  [✳ fix auth tests]  [⌘ backtest pnl drift]
 ```
 
 resume や thread 切り替え時にも、そのセッションの最初の prompt に基づいて title が反映される。
@@ -89,7 +89,7 @@ agent-title ingest --source cursor --payload '{"session_id":"c1","prompt":"ui po
 
 Codex では project-local の `SessionStart` hook で `agent-title` を呼び、`agent-title` 側で `~/.codex/history.jsonl` と `~/.codex/sessions/**/*.jsonl` を読んで title に必要な情報を補完する。
 
-`SessionStart` 直後は prompt が payload に無いことがあるため、`agent-title ingest --source codex` は `session_id` / `cwd` / `transcript_path` を手掛かりに rollout JSONL を解決して title を作る。まだ user message が見つからない間は `Codex: new thread` を出し、turn 完了後の更新は `notify` でも同じ `ingest` 経路を使える。
+`SessionStart` 直後は prompt が payload に無いことがあるため、`agent-title ingest --source codex` は `session_id` / `cwd` / `transcript_path` を手掛かりに rollout JSONL を解決して title を作る。まだ user message が見つからない間は `⌘ new thread` を出し、turn 完了後の更新は `notify` でも同じ `ingest` 経路を使える。
 
 project-local `.codex/config.toml`
 ```toml
@@ -125,7 +125,7 @@ project-local `.codex/hooks.json`
 2. source adapter で parse（field 名の差異を吸収）
 3. Codex `SessionStart` ならローカルの history / rollout JSONL から session data を補完
 4. session state を load → merge（`firstUserText` は初回のみ書き込み）
-5. title を生成（`"Claude: implement oauth callback fix"`）
+5. title を生成（`"✳ implement oauth callback fix"`）
 6. OSC escape sequence で terminal title を更新
 7. state を save
 
@@ -172,12 +172,12 @@ agent が実際に送る payload の形式を確認するのに使う。
 ## How title is generated
 
 ```
-Source prefix + first user prompt (sanitised, truncated)
+Source icon + first user prompt (sanitised, truncated)
 
 例:
-  Claude: implement oauth callback fix
-  Codex: backtest pnl drift investigation
-  Cursor: ui polish for agent dashboard
+  ✳ implement oauth callback fix
+  ⌘ backtest pnl drift investigation
+  ➜ ui polish for agent dashboard
 ```
 
 - `firstUserText`（最初の prompt）を優先 → セッションを通じて title が安定する

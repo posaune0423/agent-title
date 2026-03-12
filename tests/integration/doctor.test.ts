@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 
 const CLI_PATH = join(import.meta.dir, "../../src/cli.ts");
 const PROJECT_ROOT = join(import.meta.dir, "../..");
+const CURSOR_PREFIX = "➜ ";
 
 function spawnCli(args: string[], opts: { env?: Record<string, string | undefined> } = {}) {
   return Bun.spawn(["bun", "run", CLI_PATH, ...args], {
@@ -42,7 +43,7 @@ describe("doctor", () => {
           "cursor:cursor-1": {
             source: "cursor",
             sessionId: "cursor-1",
-            title: "Cursor: unrelated session",
+            title: `${CURSOR_PREFIX}unrelated session`,
             createdAt: "2026-03-13T00:00:00.000Z",
             updatedAt: "2026-03-13T00:00:00.000Z",
           },
@@ -66,6 +67,6 @@ describe("doctor", () => {
     expect(exitCode).toBe(0);
 
     const ttyCapture = await Bun.file(ttyCapturePath).text();
-    expect(ttyCapture).not.toContain("Cursor: unrelated session");
+    expect(ttyCapture).not.toContain(`${CURSOR_PREFIX}unrelated session`);
   });
 });

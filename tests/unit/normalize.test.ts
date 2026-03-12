@@ -2,6 +2,9 @@ import { test, expect, describe } from "bun:test";
 import { normalizeAndMerge } from "../../src/core/normalize.ts";
 import type { StateFile } from "../../src/core/types.ts";
 
+const CLAUDE_PREFIX = "✳ ";
+const CODEX_PREFIX = "⌘ ";
+
 describe("normalizeAndMerge", () => {
   const emptyState: StateFile = { version: 1, sessions: {} };
 
@@ -13,7 +16,7 @@ describe("normalizeAndMerge", () => {
       latestUserText: "implement oauth callback fix",
     });
 
-    expect(session.title).toBe("Claude: impleme…");
+    expect(session.title).toBe(`${CLAUDE_PREFIX}implement oau…`);
     expect(session.firstUserText).toBe("implement oauth callback fix");
     expect(state.sessions["claude:s1"]).toBeDefined();
   });
@@ -33,7 +36,7 @@ describe("normalizeAndMerge", () => {
 
     expect(session.firstUserText).toBe("original");
     expect(session.latestUserText).toBe("follow up");
-    expect(session.title).toBe("Codex: original");
+    expect(session.title).toBe(`${CODEX_PREFIX}original`);
   });
 
   test("handles multiple sources independently", () => {
@@ -50,7 +53,7 @@ describe("normalizeAndMerge", () => {
     });
 
     expect(Object.keys(s2.sessions)).toHaveLength(2);
-    expect(s2.sessions["claude:a"]?.title).toBe("Claude: claude …");
-    expect(s2.sessions["codex:b"]?.title).toBe("Codex: codex ta…");
+    expect(s2.sessions["claude:a"]?.title).toBe(`${CLAUDE_PREFIX}claude task`);
+    expect(s2.sessions["codex:b"]?.title).toBe(`${CODEX_PREFIX}codex task`);
   });
 });

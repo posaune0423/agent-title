@@ -1,6 +1,10 @@
 import { test, expect, describe } from "bun:test";
-import { sanitize, truncate, generateTitle } from "../../src/core/title.ts";
+import { sanitize, truncate, generateTitle, buildPrefix } from "../../src/core/title.ts";
 import type { SessionState } from "../../src/core/types.ts";
+
+const CLAUDE_PREFIX = "✳ ";
+const CODEX_PREFIX = "⌘ ";
+const CURSOR_PREFIX = "➜ ";
 
 describe("sanitize", () => {
   test("strips newlines and tabs", () => {
@@ -62,7 +66,7 @@ describe("generateTitle", () => {
       makeSession({ firstUserText: "implement oauth" }),
       { maxLength: 60, prefixEnabled: true },
     );
-    expect(title).toBe("Claude: implement oauth");
+    expect(title).toBe(`${CLAUDE_PREFIX}implement oauth`);
   });
 
   test("falls back to latestUserText", () => {
@@ -70,7 +74,7 @@ describe("generateTitle", () => {
       makeSession({ latestUserText: "fix tests" }),
       { maxLength: 60, prefixEnabled: true },
     );
-    expect(title).toBe("Claude: fix tests");
+    expect(title).toBe(`${CLAUDE_PREFIX}fix tests`);
   });
 
   test("falls back to sessionId", () => {
@@ -78,34 +82,49 @@ describe("generateTitle", () => {
       maxLength: 60,
       prefixEnabled: true,
     });
-    expect(title).toBe("Claude: test-session");
+    expect(title).toBe(`${CLAUDE_PREFIX}test-session`);
   });
 
-  test("prefixes with source name", () => {
+  test("builds icon prefixes for each source", () => {
+    expect(buildPrefix("claude")).toBe(CLAUDE_PREFIX);
+    expect(buildPrefix("codex")).toBe(CODEX_PREFIX);
+    expect(buildPrefix("cursor")).toBe(CURSOR_PREFIX);
+  });
+
+  test("uses standard Unicode symbols instead of Private Use Area glyphs", () => {
+    const prefixes = [buildPrefix("claude"), buildPrefix("codex"), buildPrefix("cursor")];
+    for (const prefix of prefixes) {
+      const codePoint = prefix.codePointAt(0);
+      expect(codePoint).toBeDefined();
+      expect(codePoint! >= 0xe000 && codePoint! <= 0xf8ff).toBe(false);
+    }
+  });
+
+  test("prefixes with source icon", () => {
     const claude = generateTitle(
       makeSession({ source: "claude", firstUserText: "a" }),
       { maxLength: 60, prefixEnabled: true },
     );
-    expect(claude.startsWith("Claude: ")).toBe(true);
+    expect(claude.startsWith(CLAUDE_PREFIX)).toBe(true);
 
     const codex = generateTitle(
       makeSession({ source: "codex", firstUserText: "a" }),
       { maxLength: 60, prefixEnabled: true },
     );
-    expect(codex.startsWith("Codex: ")).toBe(true);
+    expect(codex.startsWith(CODEX_PREFIX)).toBe(true);
 
     const cursor = generateTitle(
       makeSession({ source: "cursor", firstUserText: "a" }),
       { maxLength: 60, prefixEnabled: true },
     );
-    expect(cursor.startsWith("Cursor: ")).toBe(true);
+    expect(cursor.startsWith(CURSOR_PREFIX)).toBe(true);
   });
 
   test("uses default maxLength of 16", () => {
     const title = generateTitle(
       makeSession({ firstUserText: "1234567890abcdef" }),
     );
-    expect(title).toBe("Claude: 1234567…");
+    expect(title).toBe(`${CLAUDE_PREFIX}1234567890abc…`);
   });
 
   test("respects maxLength", () => {
@@ -129,13 +148,13 @@ describe("generateTitle", () => {
       makeSession({ firstUserText: "fix\nbug\tin  prod" }),
       { maxLength: 60, prefixEnabled: true },
     );
-    expect(title).toBe("Claude: fix bug in prod");
+    expect(title).toBe(`${CLAUDE_PREFIX}fix bug in prod`);
   });
 
   test("keeps the Codex new thread placeholder untruncated", () => {
     const title = generateTitle(
       makeSession({ source: "codex", titleHint: "new thread" }),
     );
-    expect(title).toBe("Codex: new thread");
+    expect(title).toBe(`${CODEX_PREFIX}new thread`);
   });
 });

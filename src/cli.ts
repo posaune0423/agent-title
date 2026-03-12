@@ -4,7 +4,7 @@
  *
  * When running Claude Code, Codex CLI, or Cursor in parallel VS Code terminals,
  * tab titles default to unhelpful names like "node" or "codex-aarch64-app".
- * This CLI watches agent events and sets meaningful titles (e.g. "Claude: implement oauth")
+ * This CLI watches agent events and sets meaningful titles (e.g. "✳ implement oauth")
  * via OSC escape sequences, so you can tell your tabs apart at a glance.
  *
  * MVP flow (VS Code):

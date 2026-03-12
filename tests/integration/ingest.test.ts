@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 
 const CLI_PATH = join(import.meta.dir, "../../src/cli.ts");
 const PROJECT_ROOT = join(import.meta.dir, "../..");
+const CLAUDE_PREFIX = "✳ ";
+const CODEX_PREFIX = "⌘ ";
+const CURSOR_PREFIX = "➜ ";
 
 function spawnCli(args: string[], opts: { env?: Record<string, string | undefined>; cwd?: string } = {}) {
   return Bun.spawn(["bun", "run", CLI_PATH, ...args], {
@@ -87,7 +90,7 @@ describe("ingest → state update", () => {
     const session = state.sessions["claude:int-test-1"];
     expect(session).toBeDefined();
     expect(session.firstUserText).toBe("implement oauth callback fix");
-    expect(session.title).toContain("Claude:");
+    expect(session.title).toContain(CLAUDE_PREFIX);
     expect(session.cwd).toBe("/test/project");
   });
 
@@ -107,7 +110,7 @@ describe("ingest → state update", () => {
     const state = await readState();
     const session = state.sessions["codex:codex-t1"];
     expect(session).toBeDefined();
-    expect(session.title).toBe("Codex: backtest…");
+    expect(session.title).toBe(`${CODEX_PREFIX}backtest pnl …`);
   });
 
   test("current Codex payload with session_id -> ingest -> title generated", async () => {
@@ -126,7 +129,7 @@ describe("ingest → state update", () => {
     const state = await readState();
     const session = state.sessions["codex:codex-s1"];
     expect(session).toBeDefined();
-    expect(session.title).toBe("Codex: investig…");
+    expect(session.title).toBe(`${CODEX_PREFIX}investigate s…`);
   });
 
   test("Codex SessionStart payload -> ingest resolves rollout user message for title", async () => {
@@ -179,7 +182,7 @@ describe("ingest → state update", () => {
     expect(session).toBeDefined();
     expect(session.firstUserText).toBe("derive from session start rollout");
     expect(session.transcriptPath).toBe(transcriptPath);
-    expect(session.title).toBe("Codex: derive f…");
+    expect(session.title).toBe(`${CODEX_PREFIX}derive from s…`);
   });
 
   test("Codex SessionStart payload -> ingest does not emit placeholder stdout", async () => {
@@ -271,7 +274,7 @@ describe("ingest → state update", () => {
     const session = state.sessions["codex:codex-start-2"];
     expect(session).toBeDefined();
     expect(session.firstUserText).toBeUndefined();
-    expect(session.title).toBe("Codex: new thread");
+    expect(session.title).toBe(`${CODEX_PREFIX}new thread`);
   });
 
   test("Codex notify payload passed as a positional JSON argument -> ingest -> title generated", async () => {
@@ -292,7 +295,7 @@ describe("ingest → state update", () => {
     const session = state.sessions["codex:codex-notify-1"];
     expect(session).toBeDefined();
     expect(session.cwd).toBe("/work/notify");
-    expect(session.title).toBe("Codex: use noti…");
+    expect(session.title).toBe(`${CODEX_PREFIX}use notify pa…`);
   });
 
   test("resume preserves firstUserText", async () => {
@@ -321,7 +324,7 @@ describe("ingest → state update", () => {
     const session = state.sessions["claude:resume-1"];
     expect(session.firstUserText).toBe("original task");
     expect(session.latestUserText).toBe("follow up question");
-    expect(session.title).toBe("Claude: origina…");
+    expect(session.title).toBe(`${CLAUDE_PREFIX}original task`);
   });
 
   test("thread switch updates title to new session", async () => {
@@ -345,8 +348,8 @@ describe("ingest → state update", () => {
     ).exited;
 
     const state = await readState();
-    expect(state.sessions["claude:thread-a"].title).toBe("Claude: task A");
-    expect(state.sessions["claude:thread-b"].title).toBe("Claude: task B");
+    expect(state.sessions["claude:thread-a"].title).toBe(`${CLAUDE_PREFIX}task A`);
+    expect(state.sessions["claude:thread-b"].title).toBe(`${CLAUDE_PREFIX}task B`);
   });
 
   test("codex ingest still updates the Codex tab inside Cursor-hosted terminals", async () => {
@@ -371,10 +374,10 @@ describe("ingest → state update", () => {
 
     const state = await readState();
     expect(state).not.toBeNull();
-    expect(state.sessions["codex:codex-cursor-1"]?.title).toBe("Codex: should s…");
+    expect(state.sessions["codex:codex-cursor-1"]?.title).toBe(`${CODEX_PREFIX}should still …`);
 
     const ttyOutput = await Bun.file(ttyCapturePath).text();
-    expect(ttyOutput).toContain("Codex: should s…");
+    expect(ttyOutput).toContain(`${CODEX_PREFIX}should still …`);
   });
 
   test("cursor ingest works inside Cursor context", async () => {
@@ -401,7 +404,7 @@ describe("ingest → state update", () => {
     expect(state).not.toBeNull();
     const session = state.sessions["cursor:cursor-ok-1"];
     expect(session).toBeDefined();
-    expect(session.title).toContain("Cursor:");
+    expect(session.title).toContain(CURSOR_PREFIX);
   });
 
   test("cursor ingest skips when the terminal ancestor is Codex", async () => {
@@ -496,7 +499,7 @@ describe("ls", () => {
       "claude:s1": {
         source: "claude",
         sessionId: "s1",
-        title: "Claude: test session",
+        title: `${CLAUDE_PREFIX}test session`,
         firstUserText: "test session",
         createdAt: "2025-01-01T00:00:00Z",
         updatedAt: "2025-01-01T00:00:00Z",
@@ -510,7 +513,7 @@ describe("ls", () => {
     const sessions = JSON.parse(output);
     expect(sessions).toHaveLength(1);
     expect(sessions[0].source).toBe("claude");
-    expect(sessions[0].title).toBe("Claude: test session");
+    expect(sessions[0].title).toBe(`${CLAUDE_PREFIX}test session`);
   });
 
   test("filters by source", async () => {
@@ -518,14 +521,14 @@ describe("ls", () => {
       "claude:s1": {
         source: "claude",
         sessionId: "s1",
-        title: "Claude: a",
+        title: `${CLAUDE_PREFIX}a`,
         createdAt: "2025-01-01T00:00:00Z",
         updatedAt: "2025-01-01T00:00:00Z",
       },
       "codex:t1": {
         source: "codex",
         sessionId: "t1",
-        title: "Codex: b",
+        title: `${CODEX_PREFIX}b`,
         createdAt: "2025-01-01T00:00:00Z",
         updatedAt: "2025-01-01T00:00:00Z",
       },
@@ -557,7 +560,7 @@ describe("ls", () => {
     const state = await readState();
     const session = state.sessions["codex:current-session"];
     expect(session).toBeDefined();
-    expect(session.title).toBe("Codex: investig…");
+    expect(session.title).toBe(`${CODEX_PREFIX}investigate s…`);
   });
 
   test("codex-sync still updates the Codex tab inside Cursor-hosted terminals", async () => {
@@ -578,10 +581,10 @@ describe("ls", () => {
 
     const state = await readState();
     expect(state).not.toBeNull();
-    expect(state.sessions["codex:codex-cursor-1"]?.title).toBe("Codex: should u…");
+    expect(state.sessions["codex:codex-cursor-1"]?.title).toBe(`${CODEX_PREFIX}should update…`);
 
     const ttyOutput = await Bun.file(ttyCapturePath).text();
-    expect(ttyOutput).toContain("Codex: should u…");
+    expect(ttyOutput).toContain(`${CODEX_PREFIX}should update…`);
   });
 
   test("codex-sync prefers the notify thread over the latest global history entry", async () => {
@@ -602,7 +605,7 @@ describe("ls", () => {
     const wanted = state.sessions["codex:wanted-session"];
     const other = state.sessions["codex:other-session"];
     expect(wanted).toBeDefined();
-    expect(wanted.title).toBe("Codex: track th…");
+    expect(wanted.title).toBe(`${CODEX_PREFIX}track the act…`);
     expect(other).toBeUndefined();
   });
 
@@ -637,7 +640,7 @@ describe("ls", () => {
     const state = await readState();
     const session = state.sessions["codex:rollout-session-1"];
     expect(session).toBeDefined();
-    expect(session.title).toBe("Codex: derive t…");
+    expect(session.title).toBe(`${CODEX_PREFIX}derive title …`);
     expect(session.cwd).toBe(projectDir);
   });
 
@@ -672,7 +675,7 @@ describe("ls", () => {
     const state = await readState();
     const session = state.sessions["codex:rollout-session-2"];
     expect(session).toBeDefined();
-    expect(session.title).toBe("Codex: default …");
+    expect(session.title).toBe(`${CODEX_PREFIX}default comma…`);
   });
 
   test("codex-sync falls back to project name when rollout has no user message", async () => {
@@ -698,6 +701,6 @@ describe("ls", () => {
     const state = await readState();
     const session = state.sessions["codex:rollout-session-3"];
     expect(session).toBeDefined();
-    expect(session.title).toBe("Codex: project-c");
+    expect(session.title).toBe(`${CODEX_PREFIX}project-c`);
   });
 });

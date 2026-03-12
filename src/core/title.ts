@@ -2,8 +2,8 @@
  * Title string generation — pure functions, no side effects.
  *
  * The generated title looks like:
- *   "Claude: implement oauth callback fix"
- *   "Codex: backtest pnl drift investigation"
+ *   "✳ implement oauth callback fix"
+ *   "⌘ backtest pnl drift investigation"
  *
  * Priority for the body text:
  *   1. firstUserText  — the original prompt (stable across resumes)
@@ -40,9 +40,9 @@ export function truncate(text: string, maxLength: number): string {
   return text.slice(0, maxLength - 1) + "…";
 }
 
-/** Build the source prefix string, e.g. "Claude: " */
+/** Build the source prefix string, e.g. "✳ ". */
 export function buildPrefix(source: AgentSource): string {
-  return `${SOURCE_PREFIXES[source]}: `;
+  return `${SOURCE_PREFIXES[source]} `;
 }
 
 /**
@@ -50,11 +50,11 @@ export function buildPrefix(source: AgentSource): string {
  *
  * @example
  *   generateTitle({ source: "claude", firstUserText: "fix auth", ... })
- *   // => "Claude: fix auth"
+ *   // => "✳ fix auth"
  *
  *   // On resume — firstUserText stays from the original session:
  *   generateTitle({ source: "claude", firstUserText: "fix auth", latestUserText: "also fix tests", ... })
- *   // => "Claude: fix auth"  (stable title)
+ *   // => "✳ fix auth"  (stable title)
  */
 export function generateTitle(
   session: SessionState,

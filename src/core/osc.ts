@@ -46,7 +46,7 @@ export function osc2Sequence(title: string): string {
  * @returns true if the write succeeded via any strategy
  *
  * @example
- *   writeTitle("Claude: implement oauth callback fix");
+ *   writeTitle("✳ implement oauth callback fix");
  */
 export function writeTitle(title: string): boolean {
   const seq = oscSequence(title);

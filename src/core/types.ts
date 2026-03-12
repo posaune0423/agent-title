@@ -39,7 +39,7 @@ export interface SessionState {
   /** Stable fallback label when no user prompt is available yet. */
   titleHint?: string;
 
-  /** Generated display title (e.g. "Claude: implement oauth callback"). */
+  /** Generated display title (e.g. "✳ implement oauth callback"). */
   title?: string;
 
   createdAt: string;
@@ -73,7 +73,7 @@ export interface StateFile {
 export interface TitleConfig {
   /** Max characters for the final title (prefix + body). */
   maxLength: number;
-  /** Whether to prepend "Claude: " / "Codex: " etc. */
+  /** Whether to prepend the source icon prefix. */
   prefixEnabled: boolean;
 }
 
@@ -82,9 +82,9 @@ export const DEFAULT_TITLE_CONFIG: TitleConfig = {
   prefixEnabled: true,
 };
 
-/** Human-readable prefix per agent source. */
+/** Standard Unicode icon prefix per agent source. */
 export const SOURCE_PREFIXES: Record<AgentSource, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  cursor: "Cursor",
+  claude: "✳",
+  codex: "⌘",
+  cursor: "➜",
 };

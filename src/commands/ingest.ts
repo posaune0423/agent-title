@@ -17,7 +17,7 @@
  * How it handles resume / thread switching:
  *   When a user resumes an existing session, the session_id is the same.
  *   The merge logic preserves `firstUserText` from the original session,
- *   so the tab title remains stable (e.g. "Claude: implement oauth callback fix").
+ *   so the tab title remains stable (e.g. "\uE900 implement oauth callback fix").
  *   When the user switches to a *different* session, the session_id changes,
  *   and the title updates to that session's first prompt.
  *
