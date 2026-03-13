@@ -99,7 +99,7 @@ notify = ["agent-title", "ingest", "--source", "codex"]
 codex_hooks = true
 ```
 
-project-local `.codex/hooks.json`
+**グローバル** `~/.codex/hooks.json`（Codex はプロジェクトではなくここだけを参照）
 ```json
 {
   "hooks": {
@@ -109,7 +109,9 @@ project-local `.codex/hooks.json`
         "hooks": [
           {
             "type": "command",
-            "command": "agent-title ingest --source codex"
+            "command": "agent-title ingest --source codex",
+            "timeout": 10,
+            "statusMessage": "Loading Codex session title"
           }
         ]
       }
@@ -118,7 +120,7 @@ project-local `.codex/hooks.json`
 }
 ```
 
-このリポジトリには同じ内容の参照スニペットを [`.codex/config.toml`](/Users/asumayamada/Private/agent-title/.codex/config.toml) と [`.codex/hooks.json`](/Users/asumayamada/Private/agent-title/.codex/hooks.json) に置いている。
+このリポジトリには参照用の [`.codex/config.toml`](.codex/config.toml) のみ置いている。フックは `~/.codex/hooks.json` にグローバル設定する。
 
 **処理フロー:**
 1. JSON payload を受け取る
